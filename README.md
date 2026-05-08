@@ -8,7 +8,7 @@ Fetch web pages using a headless browser (Playwright + Chromium) and return clea
   - Fetches a given URL using a real browser.
   - Returns clean, readable text suitable for LLM consumption.
   - Handles bot-protected or challenge-based sites (e.g., Cloudflare-style checks).
-- Intended to be used via exec_shell_command in LLM-based systems (e.g., llama-server).
+- Intended to be used via exec_shell_command in LLM-based systems (e.g., opencode, llama-server, or any AI harness).
 
 ## Architecture
 
@@ -96,25 +96,22 @@ Exit codes:
 - 0: success (text on stdout)
 - 1: error or missing URL (message on stderr)
 
-## Integration with llama-server / LLM agents (as a web fetch tool)
+## Example system message for AI agents
 
-Use this tool via exec_shell_command when you need to read or verify web content.
+You can use the following as a ready-to-paste “system message” or tool instruction for opencode, llama-server, or similar AI harnesses:
 
-Instructions (for the LLM):
-
-When you need to:
-- read a webpage,
-- check current information,
-- verify a URL's content,
-call exec_shell_command to run the web_fetch tool.
-
-Rules:
-- Always use this exact command:
+- You have a web-fetch tool that can read web pages.
+- When you need to:
+  - read a webpage,
+  - check current information,
+  - verify a URL's content,
+  use this tool via exec_shell_command.
+- Command (must match exactly):
   - python3 /root/projects/web-fetch/web_fetch.py "<URL>"
 - Use double quotes around the URL.
 - Only fetch URLs that are clearly relevant to the user's request.
-- Use the returned text as the page content.
-- If the fetch fails or returns an error, tell the user and explain what went wrong in short.
+- Use the returned text (stdout) as the page content.
+- If the fetch fails or returns an error, tell the user briefly and explain what went wrong.
 - Do not invent page content; rely only on what web_fetch.py outputs.
 
 Example (internal; do not show to user):
