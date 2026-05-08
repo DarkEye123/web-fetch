@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """
-web-fetch-browser.py - Fetch a URL with Playwright (headless Chromium),
-return clean, readable text.
+web-fetch.py - Fetch a URL with Playwright and return clean, semantic, LLM-friendly text.
 
 Usage:
-    python3 web-fetch-browser.py "<URL>"
+    python3 web-fetch.py "<URL>"
 
 Install (one-time):
     pip install playwright
@@ -12,7 +11,15 @@ Install (one-time):
 """
 import sys
 import time
+import os
+import re
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+DOM_MD_PATH = os.path.join(SCRIPT_DIR, "dom_to_markdown.js")
+
+with open(DOM_MD_PATH, "r", encoding="utf-8") as f:
+    DOM_TO_MARKDOWN_JS = f.read()
 
 
 def fetch_url(url: str, max_chars: int = 150_000):
@@ -34,17 +41,14 @@ def fetch_url(url: str, max_chars: int = 150_000):
 
             page = context.new_page()
 
-            # Go to page, tolerate tricky bot protections
+            # Navigate
             try:
                 page.goto(url, wait_until="load", timeout=30_000)
             except PlaywrightTimeout:
-                # continue anyway, content may already be partially loaded
                 pass
 
-            # Wait briefly to let challenge pages resolve
+            # Wait for challenge pages
             time.sleep(1.5)
-
-            # If on a challenge page, wait for change
             body_text = (page.inner_text("body") or "").lower()
             if any(kw in body_text for kw in ["checking your browser", "verifying", "cloudflare", "secure"]):
                 try:
@@ -52,8 +56,11 @@ def fetch_url(url: str, max_chars: int = 150_000):
                 except PlaywrightTimeout:
                     pass
 
-            # Try to click common consent buttons
-            for selector in ["button:has-text(/accept|souhlas|ok|potvrdit|rozeumim/i)", "[data-testid*='accept']"]:
+            # Accept cookies if present
+            for selector in [
+                "button:has-text(/accept|souhlas|ok|potvrdit|rozeumim/i)",
+                "[data-testid*='accept']",
+            ]:
                 try:
                     btn = page.locator(selector).first
                     if btn.is_visible(timeout=1000):
@@ -62,23 +69,31 @@ def fetch_url(url: str, max_chars: int = 150_000):
                 except Exception:
                     pass
 
-            html = (page.content() or "").strip()
-            text = " ".join(html.split())
+            # Convert DOM to Markdown-like text
+            markdown_text = page.evaluate(DOM_TO_MARKDOWN_JS).strip()
+
+            # Fallback if JS failed
+            if not markdown_text:
+                markdown_text = (page.inner_text("body") or "").strip()
+
+            # Final normalization (safe for LLM)
+            markdown_text = re.sub(r"\n{3,}", "\n\n", markdown_text)
+            markdown_text = markdown_text.strip()
 
             # Truncate safely
-            if len(text) > max_chars:
-                text = text[:max_chars].rsplit(" ", 1)[0]
-                text += "\n[content truncated]"
+            if len(markdown_text) > max_chars:
+                markdown_text = markdown_text[:max_chars].rsplit(" ", 1)[0]
+                markdown_text += "\n[content truncated]"
 
             context.close()
-            return text
+            return markdown_text
         finally:
             browser.close()
 
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        print("Usage: web-fetch-browser.py <URL>", file=sys.stderr)
+        print("Usage: web-fetch.py <URL>", file=sys.stderr)
         sys.exit(1)
 
     url = sys.argv[1].strip()
