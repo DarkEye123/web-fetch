@@ -13,6 +13,7 @@ import sys
 import time
 import os
 import re
+import subprocess
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -69,12 +70,35 @@ def fetch_url(url: str, max_chars: int = 150_000):
                 except Exception:
                     pass
 
-            # Convert DOM to Markdown-like text
-            markdown_text = page.evaluate(DOM_TO_MARKDOWN_JS).strip()
+            # Primary: use html2text on rendered HTML
+            html = (page.content() or "").strip()
+            text = ""
+            if html:
+                try:
+                    proc = subprocess.run(
+                        ["html2text", "-ascii"],
+                        input=html,
+                        text=True,
+                        capture_output=True,
+                        timeout=15,
+                    )
+                    if proc.returncode == 0 and len((proc.stdout or "").strip()) > 50:
+                        text = proc.stdout.strip()
+                except Exception:
+                    text = ""
 
-            # Fallback if JS failed
-            if not markdown_text:
-                markdown_text = (page.inner_text("body") or "").strip()
+            # Fallback: custom JS-to-Markdown if html2text failed/missing
+            if not text:
+                try:
+                    text = page.evaluate(DOM_TO_MARKDOWN_JS).strip()
+                except Exception:
+                    text = ""
+
+            # Final fallback: plain body text
+            if not text:
+                text = (page.inner_text("body") or "").strip()
+
+            markdown_text = text
 
             # Final normalization (safe for LLM)
             markdown_text = re.sub(r"\n{3,}", "\n\n", markdown_text)
