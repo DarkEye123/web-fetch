@@ -82,13 +82,13 @@ class TestHtml2textAndFallbacks:
 
         assert "Mocked Markdown Output" in result
 
-    def test_fallback_to_js_if_html2text_returns_too_short(self, mock_playwright_product, mocker):
+    def test_fallback_to_js_if_html2text_returns_empty(self, mock_playwright_product, mocker):
         mocker.patch(
             "web_fetch.subprocess.run",
             return_value=subprocess.CompletedProcess(
                 args=["html2text"],
                 returncode=0,
-                stdout="Too short",
+                stdout="   ",
                 stderr="",
             ),
         )
@@ -104,24 +104,23 @@ class TestHtml2textAndFallbacks:
         )
 
         from tests.conftest import MockPage
-        original_evaluate = MockPage.evaluate
 
-        def failing_evaluate(js_code):
-            raise RuntimeError("JS evaluation failed")
+        mocker.patch.object(
+            MockPage,
+            "evaluate",
+            side_effect=RuntimeError("JS evaluation failed"),
+        )
 
-        MockPage.evaluate = failing_evaluate
-
-        try:
-            # Should not raise; should fall back to body text
-            result = fetch_url("https://example.com/product")
-            assert len(result.strip()) > 0
-        finally:
-            MockPage.evaluate = original_evaluate
+        # Should not raise; should fall back to body text
+        result = fetch_url("https://example.com/product")
+        assert len(result.strip()) > 0
 
 
 class TestTruncationAndNormalization:
     def test_truncation_respected(self, mock_playwright_product, mocker):
-        long_text = "A " * 200_000
+        prefix = "PREFIX_TOKEN_ " * 500
+        suffix = "SUFFIX_TOKEN_ " * 500
+        long_text = prefix + "MIDDLE_ " * 10_000 + suffix
 
         mocker.patch(
             "web_fetch.subprocess.run",
@@ -136,7 +135,8 @@ class TestTruncationAndNormalization:
         result = fetch_url("https://example.com/product", max_chars=10_000)
 
         assert "[content truncated]" in result
-        # Content before truncation tag must fit in max_chars
+        assert "PREFIX_TOKEN_" in result
+        assert "SUFFIX_TOKEN_" not in result
         base = result.split("[content truncated]")[0]
         assert len(base) <= 10_000
 

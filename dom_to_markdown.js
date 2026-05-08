@@ -128,7 +128,7 @@
         const level = parseInt(tag[1], 10);
         const t = cleanWS(child.textContent || '');
         if (t) {
-          parts.push('\n\n' + '#'.repeat(Math.min(level + 1, 4)) + ' ' + esc(t) + '\n\n');
+          parts.push('\n\n' + '#'.repeat(Math.min(level, 4)) + ' ' + esc(t) + '\n\n');
         }
         continue;
       }
