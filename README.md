@@ -12,9 +12,9 @@ Fetch web pages using a headless browser (Playwright + Chromium) and return clea
 
 ## Architecture
 
-- Single entrypoint: web-fetch.py
-- External converter script: dom_to_markdown.js (used as fallback)
-- System tool: html2text (used as primary HTML-to-text converter)
+- Entrypoint: web_fetch.py
+- Fallback converter: dom_to_markdown.js
+- Primary HTML-to-text converter: html2text (system utility)
 
 Flow:
 1. Launch headless Chromium via Playwright.
@@ -23,7 +23,7 @@ Flow:
 4. Try to accept cookie/consent buttons.
 5. Capture the fully rendered HTML.
 6. Convert HTML to structured text using:
-   - Primary: html2text (system binary).
+   - Primary: html2text.
    - Fallback 1: dom_to_markdown.js (custom JS-to-Markdown).
    - Fallback 2: plain body text.
 7. Normalize output (newlines, control chars).
@@ -60,7 +60,7 @@ Requirements:
 - Python 3.9+
 - playwright (Python package)
 - Playwright Chromium browser
-- html2text (system binary; used as primary converter)
+- html2text (system utility; used as primary converter)
 
 One-time setup (Linux):
 
@@ -74,38 +74,57 @@ One-time setup (Linux):
 3. Install Playwright browser:
    - playwright install chromium
 
-4. Ensure html2text is installed (example):
-   - On some systems: pip install html2text (or via system package manager).
-   - Confirm: html2text -help or similar.
+4. Install html2text:
+   - html2text is a required utility for converting HTML to readable text.
+   - Recommended (via pip):
+     - pip install html2text
+   - Or via system package manager (examples):
+     - Debian/Ubuntu: apt-get update && apt-get install -y html2text
+     - Fedora: dnf install html2text
+   - Confirm installation:
+     - html2text -h
+     - If recognized, it is installed correctly.
 
 Usage:
 
-- python3 web-fetch.py "<URL>"
+- python3 web_fetch.py "<URL>"
 - Example:
-  - python3 web-fetch.py "https://example.com"
+  - python3 web_fetch.py "https://example.com"
 
 Exit codes:
 
 - 0: success (text on stdout)
 - 1: error or missing URL (message on stderr)
 
-## Integration with llama-server / LLM agents
+## Integration with llama-server / LLM agents (as a web fetch tool)
 
-Use via exec_shell_command in agent instructions:
+Use this tool via exec_shell_command when you need to read or verify web content.
 
-- Command pattern:
-  - python3 ~/projects/web-fetch/web-fetch.py "<URL>"
-- Important:
-  - Use the absolute path: ~/projects/web-fetch/web-fetch.py
-  - Always quote the URL.
-  - Tool output (stdout) is the fetched content.
-  - Errors on stderr should be shown as tool errors.
-- Example agent prompt snippet:
-  - “To read web pages, run: python3 ~/projects/web-fetch/web-fetch.py \"URL\""
+Instructions (for the LLM):
+
+When you need to:
+- read a webpage,
+- check current information,
+- verify a URL's content,
+call exec_shell_command to run the web_fetch tool.
+
+Rules:
+- Always use this exact command:
+  - python3 /root/projects/web-fetch/web_fetch.py "<URL>"
+- Use double quotes around the URL.
+- Only fetch URLs that are clearly relevant to the user's request.
+- Use the returned text as the page content.
+- If the fetch fails or returns an error, tell the user and explain what went wrong in short.
+- Do not invent page content; rely only on what web_fetch.py outputs.
+
+Example (internal; do not show to user):
+- When you need info from a page:
+  - Tool call: exec_shell_command("python3 /root/projects/web-fetch/web_fetch.py \"https://example.com\"")
+  - Then reason based on the fetched text.
 
 ## Configuration (internal)
 
-Currently configured (can be adjusted in web-fetch.py):
+Currently configured (can be adjusted in web_fetch.py):
 
 - max_chars (default): 150_000
   - Maximum characters returned before truncation.
@@ -119,19 +138,20 @@ Currently configured (can be adjusted in web-fetch.py):
   - Challenge/networkidle wait: 20 seconds
 
 To change:
-- Edit web-fetch.py directly (search for max_chars, timeouts, or user_agent).
+- Edit web_fetch.py directly (search for max_chars, timeouts, or user_agent).
 
 ## Fallback behavior
 
 To remain robust:
 
 - If html2text:
-  - is missing, fails, times out, or returns very short output,
+  - is missing, fails, times out, or returns only whitespace/control characters,
 - The script falls back to:
   - Running dom_to_markdown.js in-page,
   - Or (if that also fails) falling back to page.inner_text("body").
+- For very large pages (>4MB HTML), html2text is skipped and JS fallback is used directly.
 
-This ensures the tool still works if one converter is unavailable or misbehaving.
+This ensures the tool still works if html2text is unavailable or misbehaving.
 
 ## Known limitations
 
@@ -145,6 +165,7 @@ This ensures the tool still works if one converter is unavailable or misbehaving
 - Do NOT convert this into a pure requests/BeautifulSoup tool: it fails on many protected sites.
 - Do NOT remove Playwright or headless Chromium without re-verifying behavior on the same sites.
 - dom_to_markdown.js should remain as a fallback converter unless replaced with an equivalent.
-- Any changes to html2text usage (e.g., flags) should ensure:
-  - Output remains structured and LLM-friendly.
-  - ASCII mode (-ascii) is kept to avoid encoding noise.
+- html2text is critical for high-quality output:
+  - Keep it installed.
+  - Any changes to its usage (flags, mode) must preserve structured, LLM-friendly output.
+  - ASCII mode (-ascii) must be kept to avoid encoding noise.

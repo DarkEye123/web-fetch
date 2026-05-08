@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
-web-fetch.py - Fetch a URL with Playwright and return clean, semantic, LLM-friendly text.
+web_fetch.py - Fetch a URL with Playwright and return clean, semantic, LLM-friendly text.
 
 Usage:
-    python3 web-fetch.py "<URL>"
+    python3 web_fetch.py "<URL>"
 
 Install (one-time):
     pip install playwright
     playwright install chromium
+    pip install html2text   # or via system package manager
 """
 import sys
 import time
